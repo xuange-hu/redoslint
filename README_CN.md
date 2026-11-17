@@ -1,5 +1,10 @@
 # redoslint
 
+[![tests](https://img.shields.io/badge/tests-541-brightgreen)](https://github.com/xuange-hu/redoslint/actions)
+[![python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![deps](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](https://github.com/xuange-hu/redoslint/blob/main/pyproject.toml)
+
 **把「可能卡死你服务的那段正则」连同证据一起指出来。**
 
 零依赖 Python CLI。扫描整个仓库，命中时给出正则里的精确片段偏移、参与歧义的
