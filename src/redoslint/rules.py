@@ -210,9 +210,23 @@ def check_rds008(node: Node, ctx) -> list[Finding]:
 # -- pass 2 ----------------------------------------------------------------
 
 
+def _body_parts(body: Node) -> list[list[Node]]:
+    """Sequences of iteration-body parts to analyse.
+
+    An alternation body has no single sequence: each branch is a different
+    order of consumed characters. `(a+|b)+` is dangerous precisely because
+    one branch ends in `a+` while the next iteration may start with either
+    `a+` or `b`; treating the whole Alt as one opaque part hid that.
+    """
+    node = an.unwrap_groups(body)
+    if isinstance(node, Alt):
+        return [_parts(branch) for branch in node.branches]
+    return [_parts(node)]
+
+
 def check_rds001(node: Node, ctx) -> list[Finding]:
     """Nested quantifier whose inner boundary is ambiguous — (a+)+, (a+)+b,
-    ((a+)a)+. The engine cannot decide how many characters the inner
+    ((a+)a)+, (a+b?)+. The engine cannot decide how many characters the inner
     quantifier should take, and every choice spawns the same choice again."""
     if not isinstance(node, Quant) or not _q_is_loose(node):
         return []
@@ -222,42 +236,51 @@ def check_rds001(node: Node, ctx) -> list[Finding]:
     # teach a user to ignore the tool.
     if an.fixed_length(node.child) is not None:
         return []
-    parts = _parts(node.child)
-    for i, part in enumerate(parts):
-        inner = an.unwrap_groups(part)
-        if not (isinstance(inner, Quant) and inner.min >= 1 and _q_is_loose(inner)):
-            continue
-        if inner.max is not None and node.max is not None:
-            continue  # purely bounded stacking is RDS005's finding
-        rest = parts[i + 1:]
-        if not rest:
-            # The inner quantifier is the last thing in the iteration body, so
-            # the ambiguity is between its end and the *next iteration's*
-            # start. (ab+)+ is safe: b+ cannot eat the 'a' that must begin the
-            # next iteration, so the boundary is pinned. (a+)+ is not: the
-            # next iteration can consume the same characters.
-            overlap = cs.intersect(an.end_charset(inner), an.start_charset(node.child))
-            ambiguous = bool(overlap)
-            why = (f"the inner quantifier's end shares the characters "
-                   f"{cs.describe(overlap)} with the start of the next outer "
-                   "iteration")
-        else:
-            overlap = cs.intersect(
-                an.end_charset(inner), an.start_charset(rest[0]))
-            ambiguous = bool(overlap)
-            why = (f"the inner quantifier shares the characters "
+    body_start = an.start_charset(node.child)
+    for parts in _body_parts(node.child):
+        for i, part in enumerate(parts):
+            inner = an.unwrap_groups(part)
+            if not (isinstance(inner, Quant) and inner.min >= 1 and _q_is_loose(inner)):
+                continue
+            if inner.max is not None and node.max is not None:
+                continue  # purely bounded stacking is RDS005's finding
+            rest = parts[i + 1:]
+            inner_end = an.end_charset(inner)
+            # First: can the inner quantifier and the rest of *this* iteration
+            # consume the same character? Nullable prefixes chain into their
+            # successors (b? c -> b or c); a mandatory part stops the chain.
+            next_in_body: list[tuple[int, int]] = []
+            for tail_part in rest:
+                next_in_body = cs.union(
+                    next_in_body, an.start_charset(tail_part))
+                if not an.nullable(tail_part):
+                    break
+            overlap = cs.intersect(inner_end, next_in_body) if rest else []
+            why = ("the inner quantifier shares the characters "
                    f"{cs.describe(overlap)} with what follows it inside the "
                    "outer quantifier")
-        if not ambiguous:
-            continue
-        return [Finding(
-            "RDS001", "high", node.span,
-            f"quantifier nested inside quantifier: {why}; a failing match "
-            "splits the input every possible way — exponential time",
-            "rewrite as a single quantifier, e.g. a+ instead of (a+)+; if "
-            "the group exists for a capture, consider atomic groups or "
-            "possessive quantifiers where the engine supports them",
-        )]
+            if not overlap and all(an.nullable(p) for p in rest):
+                # Second: when everything after the inner quantifier is
+                # optional, the iteration can end right here and the *next*
+                # iteration can start with the same character. This is the
+                # boundary ambiguity that made (a+b?)+, (a+b*)+, (a+|b)+ and
+                # (\w+\s?)* invisible to a rest-only comparison. A mandatory
+                # tail such as the 'b' in (ab+)+ still pins the boundary, so
+                # it must not reach this branch.
+                overlap = cs.intersect(inner_end, body_start)
+                why = ("the inner quantifier's end shares the characters "
+                       f"{cs.describe(overlap)} with the start of the next "
+                       "outer iteration")
+            if not overlap:
+                continue
+            return [Finding(
+                "RDS001", "high", node.span,
+                f"quantifier nested inside quantifier: {why}; a failing match "
+                "splits the input every possible way — exponential time",
+                "rewrite as a single quantifier, e.g. a+ instead of (a+)+; if "
+                "the group exists for a capture, consider atomic groups or "
+                "possessive quantifiers where the engine supports them",
+            )]
     return []
 
 

@@ -259,3 +259,39 @@ def test_rds001_ignores_fixed_length_bodies():
 def test_rds001_still_fires_when_the_body_length_is_free():
     assert "RDS001" in ids("^(a+)+$")
     assert "RDS001" in ids("^(?:a+)+b$")
+
+
+@pytest.mark.parametrize("pattern", [
+    r"^(a+b?)+$",       # optional tail: the iteration may end on 'a'
+    r"^(a+b*)+$",
+    r"^(a+|b)+$",       # alternation branch, not a Concat part
+    r"^(?:\w+\s?)*$",
+    r"^(?:\d+\s?)+b$",
+])
+def test_rds001_fires_at_the_iteration_boundary(pattern):
+    """Regression: a rest-only comparison missed these even though a failing
+    match re-splits the input at every iteration boundary."""
+    assert "RDS001" in ids(pattern)
+
+
+@pytest.mark.parametrize("pattern", [
+    r"^(ab+)+$",        # mandatory 'a' pins the next iteration's start
+    r"^(a+b)+$",        # mandatory 'b' pins this iteration's end
+    r"^(a+\.)+$",       # literal dot pins the boundary
+    r"^(?:ab+|cd)+$",   # b+ cannot be followed by 'a' or 'c'
+])
+def test_rds001_boundary_fix_keeps_pinned_bodies_clean(pattern):
+    assert "RDS001" not in ids(pattern)
+
+
+def test_rds001_boundary_finding_describes_the_next_iteration():
+    f = findings(r"^(a+b?)+$", "RDS001")[0]
+    assert "next outer iteration" in f.message
+    assert f.severity == "high"
+
+
+def test_possessive_quantifier_does_not_feed_pass2():
+    """engine._loose must agree with rules._q_is_loose: a possessive loop
+    never re-enters its body, so no alternation ambiguity can be retried."""
+    assert "RDS002" not in ids(r"^(?:a|ab)*+$")
+    assert "RDS002" in ids(r"^(?:a|ab)*$")

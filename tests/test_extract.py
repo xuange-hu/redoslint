@@ -194,3 +194,33 @@ def test_unknown_language_yields_nothing():
 def test_skip_dirs_cover_vendor_trees():
     assert ".git" in extract.SKIP_DIRS
     assert "node_modules" in extract.SKIP_DIRS
+
+
+# -- python: bytes and keyword spellings ---------------------------------
+
+def test_python_extracts_bytes_patterns():
+    src = "import re\nre.compile(rb'(a+)+$')\nre.compile(b'(x+)+y')\n"
+    hits = extract.extract(src, "python")
+    assert [h.pattern for h in hits] == [r"(a+)+$", r"(x+)+y"]
+    assert [h.line for h in hits] == [2, 3]
+
+
+def test_python_extracts_keyword_pattern():
+    src = "import re\nre.compile(pattern=r'(a+)+$')\nre.search(pattern='b')\n"
+    hits = extract.extract(src, "python")
+    assert [h.pattern for h in hits] == [r"(a+)+$", "b"]
+    assert all("(pattern=)" in h.origin for h in hits)
+
+
+def test_python_keeps_positional_and_keyword_distinct():
+    src = "re.compile('a', re.I)\nre.compile(pattern='b', flags=re.I)\n"
+    hits = extract.extract(src, "python")
+    assert [h.pattern for h in hits] == ["a", "b"]
+    assert [h.origin for h in hits] == ["re.compile", "re.compile(pattern=)"]
+
+
+def test_python_bytes_pattern_reaches_the_scanner():
+    from redoslint import engine
+    src = "import re\nre.compile(rb'(a+b?)+$')\n"
+    reports = [engine.scan_pattern(h.pattern) for h in extract.extract(src, "python")]
+    assert "RDS001" in {f.rule_id for r in reports for f in r.findings}

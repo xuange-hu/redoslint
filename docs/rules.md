@@ -44,25 +44,31 @@ Two conclusions drive the whole design:
 `check_rds001` runs in pass 2 (it needs the enclosing quantifier context), but
 its decision is about a single iteration body, so it belongs in this discussion.
 
-- **Fires:** `^(a+)+$`, `^(?:a+)+b$`, `((a+)a)+`
+- **Fires:** `^(a+)+$`, `^(?:a+)+b$`, `((a+)a)+`, `^(a+b?)+$`, `^(a+|b)+$`
 - **Does not fire:** `^(ab+)+b$`, `(\d{1,3}\.){3}\d{1,3}` (IPv4),
-  `^(?:a{2})*b$`, `^(?:ab){2,}$`
+  `^(?:a{2})*b$`, `^(?:ab){2,}$`, `^(a+b)+$`
 - **Compares:** `analyze.fixed_length(body)` first — a body whose length is
   the same for every match has pinned split points and is skipped. Otherwise
-  it intersects `end_charset(inner_quantifier)` with either the next sibling
-  inside the body or `start_charset(outer_body)` when the inner quantifier is
-  last. A non-empty intersection means the same character can end one
-  iteration and start the next: ambiguous.
+  it checks each quantifier in each alternation branch of the body. The inner
+  quantifier's `end_charset` is compared with the characters that can follow
+  it inside the same iteration (through nullable prefixes), and — when every
+  remaining part is optional — with `start_charset(outer_body)`, the start of
+  the next iteration. A non-empty intersection means the same character can
+  end one iteration and start the next: ambiguous. A mandatory tail such as
+  the `b` in `(a+b)+` pins the boundary and stays clean.
 - **Fix:** collapse to one quantifier (`a+`), or use atomic groups /
   possessive quantifiers where the engine supports them.
 
 ### RDS002 · high · overlapping alternation branches under a quantifier
 
 - **Fires:** `^(a|aa)+b$`, `(foo|foobar)+`, `(?:x(?:y(?:a|aa)))+`
-- **Does not fire:** `^(a|b)+$`, `^(?:a|aa)$` (no quantifier)
+- **Does not fire:** `^(a|b)+$`, `^(?:a|aa)$` (no quantifier),
+  `^(?:a|ab)*+$` (possessive: no retry)
 - **Compares:** the start charsets of each pair of branches; pass 2 contributes
   the `in_quant` flag, so an alternation buried three groups deep is still
-  caught. A local-only view misses that case entirely.
+  caught. Possessive quantifiers do not propagate that flag because they
+  commit their match and never re-enter the body. A local-only view misses
+  that case entirely.
 - **Fix:** factor out the common prefix, or drop the redundant branch.
 - **Measured:** 34.404 ms at n=28 in the table above — exponential, just with
   a smaller base than RDS001.

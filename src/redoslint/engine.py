@@ -100,7 +100,12 @@ def scan_pattern(pattern: str, origin: str = "<pattern>",
 
 
 def _loose(q: Quant) -> bool:
-    return q.max is None or q.max >= 2
+    """Can this quantifier be re-entered by backtracking? Possessive
+    quantifiers commit their match, so an alternation underneath one cannot
+    be retried. This must agree with rules._q_is_loose: the engine decides
+    which pass-2 rules even see a node, and a mismatch here silently
+    reintroduces false positives for patterns like (?:a|ab)*+."""
+    return not q.possessive and (q.max is None or q.max >= 2)
 
 
 def _subtree(node):

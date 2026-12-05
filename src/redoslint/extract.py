@@ -59,8 +59,15 @@ def extract(text: str, lang: str) -> list[Hit]:
 
 
 def extract_python(text: str) -> list[Hit]:
-    """String constants passed as the first argument of re.<func>(...) —
-    via ast, so comments and unrelated strings never leak in."""
+    """Regex constants passed to re.<func>(...) — via ast, so comments and
+    unrelated strings never leak in.
+
+    Three spellings all compile a regex and all carried a real pattern:
+    ``re.compile("...")``, ``re.compile(rb"...")`` (bytes patterns backtrack
+    exactly like str ones) and ``re.compile(pattern="...")``. The first-only
+    version silently dropped the latter two, which is the worst failure mode
+    for a scanner: no finding and no indication that anything was skipped.
+    """
     try:
         tree = ast.parse(text)
     except SyntaxError:
@@ -68,14 +75,26 @@ def extract_python(text: str) -> list[Hit]:
     hits: list[Hit] = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and node.func.attr in RE_FUNCS and node.args):
+                and node.func.attr in RE_FUNCS):
             continue
-        arg = node.args[0]
-        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            hits.append(Hit(
-                arg.lineno, arg.col_offset + 1, arg.value,
-                f"re.{node.func.attr}",
-            ))
+        candidates: list[tuple[ast.expr, str]] = []
+        if node.args:
+            candidates.append((node.args[0], f"re.{node.func.attr}"))
+        for kw in node.keywords:
+            if kw.arg == "pattern":
+                candidates.append((kw.value, f"re.{node.func.attr}(pattern=)"))
+        for arg, origin in candidates:
+            if not isinstance(arg, ast.Constant):
+                continue
+            if isinstance(arg.value, str):
+                pattern = arg.value
+            elif isinstance(arg.value, bytes):
+                # latin-1 is a byte-preserving decode: escapes and offsets
+                # inside a bytes regex survive unchanged.
+                pattern = arg.value.decode("latin-1")
+            else:
+                continue
+            hits.append(Hit(arg.lineno, arg.col_offset + 1, pattern, origin))
     return hits
 
 
