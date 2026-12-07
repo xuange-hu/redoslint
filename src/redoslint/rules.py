@@ -177,8 +177,15 @@ def check_rds007(node: Node, ctx) -> list[Finding]:
 
     A body whose length is *always* zero ((?=a)*, (?:(?!b))*), on the other
     hand, never consumes anything: every engine guards zero-width iterations
-    with a progress check, so those are linear and stay silent."""
+    with a progress check, so those are linear and stay silent.
+
+    A small bounded outer repetition ((?:a?){2}, (?:(?:a|b)?){3}) cannot loop
+    or grow exponentially: there are at most max+1 ways to split, so the
+    high-severity empty-iteration claim does not apply. Unbounded repetition,
+    or a bound large enough to matter (>= 10), still fires."""
     if not isinstance(node, Quant) or not _q_is_loose(node):
+        return []
+    if node.max is not None and node.max < 10:
         return []
     if not an.nullable(an.unwrap_groups(node.child)):
         return []
@@ -286,10 +293,26 @@ def check_rds001(node: Node, ctx) -> list[Finding]:
 
 def check_rds002(node: Node, ctx) -> list[Finding]:
     """Overlapping alternation branches under a quantifier — (a|aa)+,
-    (foo|foobar)+, (abc|\\w+). The quantifier re-enters the alternation, and
-    two branches that can start with the same character multiply the ways a
-    match can be split."""
+    (abc|\\w+). Two conditions are required, and both matter:
+
+    1. two branches can start with the same character;
+    2. the body can *end* with a character it can also start with, so the
+       ambiguity survives into the next iteration.
+
+    Condition 1 alone is far too broad. In `(abc|abd)+` the branches both
+    start with `a`, but the third character pins which branch was taken and
+    no later iteration can start there; measured on failing input it stays
+    flat (0.001 ms at n=26). The same holds for `(foo|foobar)+` and
+    `(ab|abc)+`: after the longer branch the next character is `b`/`c`/`r`,
+    which no branch can start with. `(a|aa)+` satisfies both conditions and
+    is exponential (9.24 ms at n=26).
+    """
     if not isinstance(node, Alt) or not ctx.in_quant:
+        return []
+    # A body that cannot loop back into itself has no cross-iteration
+    # ambiguity: whatever the branches disagree about is settled by the
+    # character that follows, and the next iteration starts elsewhere.
+    if not cs.intersect(an.end_charset(node), an.start_charset(node)):
         return []
     branches = [(b, an.start_charset(b)) for b in node.branches]
     for i in range(len(branches)):
@@ -305,12 +328,13 @@ def check_rds002(node: Node, ctx) -> list[Finding]:
                 return [Finding(
                     "RDS002", "high", node.span,
                     f"alternation under a quantifier with branches sharing "
-                    f"the starting characters {cs.describe(overlap)}; a "
-                    "failing match explores every branch order — exponential "
-                    "time",
+                    f"the starting characters {cs.describe(overlap)}, and "
+                    "the body can end with a character it can start with; "
+                    "a failing match explores every branch order — "
+                    "exponential time",
                     "factor out the common prefix ((?:a|aa)+ -> a+), or "
-                    "order the branches so the longer one is tried first "
-                    "and drop the overlap",
+                    "make the branches end with mutually exclusive "
+                    "characters so the next iteration is pinned",
                 )]
     return []
 

@@ -61,17 +61,25 @@ its decision is about a single iteration body, so it belongs in this discussion.
 
 ### RDS002 · high · overlapping alternation branches under a quantifier
 
-- **Fires:** `^(a|aa)+b$`, `(foo|foobar)+`, `(?:x(?:y(?:a|aa)))+`
+- **Fires:** `^(a|aa)+b$`, `^(?:a|ab)+c$`, `(?:x(?:y(?:a|aa)))+`
 - **Does not fire:** `^(a|b)+$`, `^(?:a|aa)$` (no quantifier),
-  `^(?:a|ab)*+$` (possessive: no retry)
-- **Compares:** the start charsets of each pair of branches; pass 2 contributes
-  the `in_quant` flag, so an alternation buried three groups deep is still
-  caught. Possessive quantifiers do not propagate that flag because they
-  commit their match and never re-enter the body. A local-only view misses
-  that case entirely.
-- **Fix:** factor out the common prefix, or drop the redundant branch.
-- **Measured:** 34.404 ms at n=28 in the table above — exponential, just with
-  a smaller base than RDS001.
+  `^(?:a|ab)*+$` (possessive: no retry), `^(?:abc|abd)+$`,
+  `^(foo|foobar)+$`, `^(?:ab|abc)+$`
+- **Compares:** two things, not one. (1) The start charsets of each branch
+  pair must overlap — a shared first character. (2) The body's **end charset
+  must overlap its own start charset** — otherwise the branch disagreement
+  is settled by what follows and no later iteration can re-enter it. Pass 2
+  contributes the `in_quant` flag, so an alternation buried three groups deep
+  is still caught; possessive quantifiers do not propagate that flag.
+- **Fix:** factor out the common prefix, or make the branches end with
+  mutually exclusive characters so the next iteration is pinned.
+- **Measured:** `^(a|aa)+b$` takes 30.113 ms at n=28 in the table above —
+  exponential, just with a smaller base than RDS001. The near-misses
+  `^(abc|abd)+$`,   `^(foo|foobar)+$` and `^(ab|abc)+$` all stay at
+  0.001–0.005 ms at n=26: they share a first character, but the branch
+  choice cannot survive into the next iteration. Reporting them taught
+  users to mute the rule, so they are now silent. Reproduce the whole
+  comparison with `python docs/bench_near_miss.py`.
 
 ### RDS003 · low · branch shadowed by an earlier prefix branch
 
@@ -105,10 +113,16 @@ its decision is about a single iteration body, so it belongs in this discussion.
 
 ### RDS007 · high · quantifier over a nullable fragment
 
-- **Fires:** `(a*)+`, `(a?)*`
-- **Does not fire:** `(a+)+` (that is RDS001), `a*b` (no outer quantifier)
-- **Compares:** `analyze.nullable(body)` — a body that can match empty makes
-  engines either spin on empty iterations or explode the backtracking state.
+- **Fires:** `(a*)+`, `(a?)*`, `(?:a?){10}`
+- **Does not fire:** `(a+)+` (that is RDS001), `a*b` (no outer quantifier),
+  `(?:a?){2}`, `(?:(?:a|b)?){3}` (bounded too small to loop or grow),
+  `(\b)*` / `(?=a)*` (always zero width)
+- **Compares:** `analyze.nullable(body)` plus the outer bound. A body that
+  can match empty makes engines either spin on empty iterations or explode
+  the backtracking state — but only when the outer quantifier can iterate
+  enough times. Up to nine repetitions there are at most ten split points,
+  which is bounded polynomial work, not the high-severity failure this rule
+  describes.
 - **Fix:** make the body non-nullable (`a+` instead of `a*`).
 
 ### RDS008 · low · very large minimum bound

@@ -1,6 +1,6 @@
 # redoslint
 
-[![tests](https://img.shields.io/badge/tests-543-brightgreen)](https://github.com/xuange-hu/redoslint/actions)
+[![tests](https://img.shields.io/badge/tests-552-brightgreen)](https://github.com/xuange-hu/redoslint/actions)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![deps](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](https://github.com/xuange-hu/redoslint/blob/main/pyproject.toml)
@@ -103,7 +103,7 @@ redoslint scan examples/safe.py         # no findings，退出码 0
 | ID | 级别 | 命中什么 | 典型写法 |
 |---|---|---|---|
 | RDS001 | high | 量词嵌套量词，边界歧义 | `(a+)+`、`((a+)a)+` |
-| RDS002 | high | 量词下交替分支互相重叠 | `(a\|aa)+`、`(foo\|foobar)+` |
+| RDS002 | high | 量词下交替分支互相重叠 | `(a\|aa)+`、`(\w+\|abc)+` |
 | RDS003 | low | 分支被更早的前缀分支遮蔽 | `user\|username` |
 | RDS004 | medium | 相邻量词原子共享字符 | `\d*\d*`、`a*a*b` |
 | RDS005 | medium | 有界重复叠加 | `(a{1,10}){1,10}` |

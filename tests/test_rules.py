@@ -54,7 +54,6 @@ def test_rds001_span_covers_the_outer_quantifier():
 @pytest.mark.parametrize("pattern", [
     r"^(a|aa)+b$",
     r"^(?:a|ab)+c$",
-    r"^(foo|foobar)+$",
     r"^(\w+|abc)+$",        # 'a' is inside \w
 ])
 def test_rds002_fires(pattern):
@@ -65,6 +64,17 @@ def test_rds002_fires(pattern):
     r"^(a|b)+c$",
     r"^(?:foo|bar)+$",
     r"^(?:\d+|x)+$",
+    # Shared first character alone does not make the branch choice
+    # ambiguous across iterations: the third character (or the lookahead)
+    # pins which branch was taken. Measured flat on failing input:
+    # 0.001 ms at n=26, versus 9.24 ms for (a|aa)+ at the same size.
+    r"^(?:abc|abd)+$",
+    r"^(?:abc|abd|abx)+$",
+    r"^(?:ab\b|abc\b)+$",
+    # The longer branch ends in b / r, which no branch can start with, so
+    # a `foo`+`foobar` choice cannot be re-entered by the next iteration.
+    r"^(foo|foobar)+$",
+    r"^(?:ab|abc)+$",
 ])
 def test_rds002_does_not_fire(pattern):
     assert "RDS002" not in ids(pattern)
@@ -191,6 +201,21 @@ def test_rds007_does_not_fire_on_zero_width_body():
     assert "RDS007" not in ids(r"^(\b)*$")
     assert "RDS007" not in ids(r"^(?=a)*$")
     assert "RDS007" not in ids(r"^(?:(?!b))*$")
+
+
+@pytest.mark.parametrize("pattern", [
+    r"^(?:a?){2}$",
+    r"^(?:a?){3}$",
+    r"^(?:(?:a|b)?){2}$",
+])
+def test_rds007_does_not_fire_on_small_bounded_repetition(pattern):
+    # max+1 split points is polynomial of bounded degree, not an empty-iteration
+    # loop. The high-severity claim only holds for unbounded (or >= 10) loops.
+    assert "RDS007" not in ids(pattern)
+
+
+def test_rds007_still_fires_on_large_bounded_repetition():
+    assert "RDS007" in ids(r"^(?:a?){10}$")
 
 
 def test_rds007_is_high_severity():

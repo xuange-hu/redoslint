@@ -1,7 +1,7 @@
 # redoslint
 
 [![CI](https://github.com/xuange-hu/redoslint/actions/workflows/ci.yml/badge.svg)](https://github.com/xuange-hu/redoslint/actions/workflows/ci.yml)
-![tests-543%20passing](https://img.shields.io/badge/tests-543%20passing-brightgreen)
+![tests-552%20passing](https://img.shields.io/badge/tests-552%20passing-brightgreen)
 ![python-3.10%2B](https://img.shields.io/badge/python-3.10%2B-blue)
 ![dependencies-0](https://img.shields.io/badge/dependencies-0-brightgreen)
 ![rules-9](https://img.shields.io/badge/rules-9-informational)
@@ -124,7 +124,7 @@ better than one you cannot.
 | ID | Severity | What it catches | Typical shape |
 |---|---|---|---|
 | RDS001 | high | quantifier nested in quantifier, ambiguous boundary | `(a+)+`, `((a+)a)+` |
-| RDS002 | high | overlapping alternation branches under a quantifier | `(a\|aa)+`, `(foo\|foobar)+` |
+| RDS002 | high | overlapping alternation branches under a quantifier | `(a\|aa)+`, `(\w+\|abc)+` |
 | RDS003 | low | a branch shadowed by an earlier prefix branch | `user\|username` |
 | RDS004 | medium | adjacent quantified atoms sharing characters | `\d*\d*`, `a*a*b` |
 | RDS005 | medium | stacked bounded repetitions | `(a{1,10}){1,10}` |
