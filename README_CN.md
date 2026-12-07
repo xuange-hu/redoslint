@@ -1,6 +1,6 @@
 # redoslint
 
-[![tests](https://img.shields.io/badge/tests-552-brightgreen)](https://github.com/xuange-hu/redoslint/actions)
+[![tests](https://img.shields.io/badge/tests-567-brightgreen)](https://github.com/xuange-hu/redoslint/actions)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![deps](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](https://github.com/xuange-hu/redoslint/blob/main/pyproject.toml)
