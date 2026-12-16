@@ -70,7 +70,7 @@ def test_cli_demo_exits_zero_and_prints_every_rule():
         "sys.exit(main(['demo']))"
     )
     proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
     assert proc.returncode == 0, proc.stderr
     for rule in RULES:
         assert rule.rule_id in proc.stdout
@@ -84,7 +84,7 @@ def test_cli_demo_json_is_parseable():
         "sys.exit(main(['demo', '--json']))"
     )
     proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
     assert proc.returncode == 0, proc.stderr
     doc = json.loads(proc.stdout)
     assert doc["tool"] == "redoslint"
