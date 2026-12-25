@@ -197,7 +197,7 @@ The core stays zero-dependency; `mcp` lives in an extra and is pinned to
 ```
 
 Exit codes: `0` clean or below threshold, `1` findings at or above
-`--fail-on`, `2` usage error.
+`--fail-on`, `2` usage error or unreadable path/input.
 
 ## Layout
 

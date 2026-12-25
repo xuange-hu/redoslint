@@ -106,3 +106,9 @@ def test_scan_json_is_parseable(capsys):
     main(["scan", "examples/vulnerable.py", "--json"])
     doc = json.loads(capsys.readouterr().out)
     assert len(doc["reports"]) == 9
+
+
+def test_scan_missing_path_exits_two(capsys, tmp_path):
+    rc = main(["scan", str(tmp_path / "does-not-exist")])
+    assert rc == 2
+    assert "no such path" in capsys.readouterr().err

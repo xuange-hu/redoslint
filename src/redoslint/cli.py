@@ -9,6 +9,7 @@ Exit codes (CI-friendly, same contract as the rest of the family):
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import __version__
@@ -108,6 +109,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         bad = _apply_rule_filter(reports, args)
         return bad if bad is not None else _emit(reports, args)
 
+    missing = [path for path in args.paths if not os.path.exists(path)]
+    if missing:
+        print(f"redoslint: no such path: {missing[0]}", file=sys.stderr)
+        return 2
     reports: list = []
     for path in args.paths:
         reports.extend(eng.scan_path(path))
